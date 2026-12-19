@@ -166,13 +166,9 @@ pub fn fill_to_count(template_items: &[Value], min: usize, max: usize) -> Vec<Va
         .collect()
 }
 
-// The `Some(Array(_))` arm and the wildcard arm produce identical output: both
-// return `Value::Array(item_values)`. No test can distinguish between them.
-#[cfg_attr(test, mutants::skip)]
 pub fn build_collection_response(mock_body: &Option<Value>, items: Vec<&Value>) -> Value {
     let item_values: Vec<Value> = items.into_iter().cloned().collect();
     match mock_body {
-        Some(Value::Array(_)) => Value::Array(item_values),
         Some(Value::Object(obj)) => {
             let mut result = obj.clone();
             if let Some(array_key) = obj
