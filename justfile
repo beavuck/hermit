@@ -38,6 +38,7 @@ coverage-ci:
 
 upgrade-ci:
     cargo install cargo-edit
+    cargo update
     cargo upgrade --verbose --incompatible
     cargo update
     cargo set-version --bump patch
