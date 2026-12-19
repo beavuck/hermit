@@ -1,20 +1,17 @@
 <component name="ProjectRunConfigurationManager">
-    <configuration default="false" name="test" type="CargoCommandRunConfiguration" factoryName="Cargo Command">
-        <option name="buildProfileId" value="test"/>
-        <option name="command" value="nextest run"/>
-        <option name="workingDirectory" value="file://$PROJECT_DIR$"/>
-        <envs/>
-        <option name="emulateTerminal" value="true"/>
-        <option name="channel" value="DEFAULT"/>
-        <option name="requiredFeatures" value="true"/>
-        <option name="allFeatures" value="true"/>
-        <option name="withSudo" value="false"/>
-        <option name="buildTarget" value="REMOTE"/>
-        <option name="backtrace" value="SHORT"/>
-        <option name="isRedirectInput" value="false"/>
-        <option name="redirectInputPath" value=""/>
-        <method v="2">
-            <option name="CARGO.BUILD_TASK_PROVIDER" enabled="true"/>
-        </method>
-    </configuration>
+  <configuration default="false" name="test" type="ShConfigurationType">
+    <option name="SCRIPT_TEXT" value="just test" />
+    <option name="INDEPENDENT_SCRIPT_PATH" value="true" />
+    <option name="SCRIPT_PATH" value="" />
+    <option name="SCRIPT_OPTIONS" value="" />
+    <option name="INDEPENDENT_SCRIPT_WORKING_DIRECTORY" value="true" />
+    <option name="SCRIPT_WORKING_DIRECTORY" value="$PROJECT_DIR$" />
+    <option name="INDEPENDENT_INTERPRETER_PATH" value="true" />
+    <option name="INTERPRETER_PATH" value="/usr/bin/zsh" />
+    <option name="INTERPRETER_OPTIONS" value="" />
+    <option name="EXECUTE_IN_TERMINAL" value="true" />
+    <option name="EXECUTE_SCRIPT_FILE" value="false" />
+    <envs />
+    <method v="2" />
+  </configuration>
 </component>

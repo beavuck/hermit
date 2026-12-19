@@ -1,5 +1,5 @@
 setup:
-    cargo install cargo-llvm-cov critcmp cargo-edit cargo-zigbuild
+    cargo install cargo-llvm-cov critcmp cargo-edit cargo-zigbuild cargo-mutants
     cargo install --locked cargo-nextest
 
 run:
