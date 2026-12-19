@@ -20,8 +20,8 @@ impl Default for PagingNames {
     }
 }
 
-fn to_strings(names: &[&str]) -> Vec<String> {
-    names.iter().map(|name| name.to_string()).collect()
+pub(crate) fn to_strings(names: &[&str]) -> Vec<String> {
+    names.iter().map(ToString::to_string).collect()
 }
 
 #[derive(Clone, Debug, PartialEq)]

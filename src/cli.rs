@@ -107,6 +107,7 @@ mod tests {
     use crate::constants::{
         DEFAULT_MAX_ITEMS, DEFAULT_MIN_ITEMS, DEFAULT_PAGE_PARAMS, DEFAULT_PAGE_SIZE_PARAMS,
     };
+    use crate::paging::to_strings;
 
     #[test]
     fn min_items_and_max_items_have_correct_defaults() {
@@ -273,16 +274,12 @@ mod tests {
 
     // --- paging param names ---
 
-    fn strings(names: &[&str]) -> Vec<String> {
-        names.iter().map(|name| name.to_string()).collect()
-    }
-
     #[test]
     fn page_params_default_to_built_in_names() {
         let args = Args::try_parse_from(["hermit", "--specs", "a.yaml"]).unwrap();
         assert_eq!(
             args.page_params,
-            strings(DEFAULT_PAGE_PARAMS),
+            to_strings(DEFAULT_PAGE_PARAMS),
             "page params should default to the built-in names"
         );
     }
@@ -292,7 +289,7 @@ mod tests {
         let args = Args::try_parse_from(["hermit", "--specs", "a.yaml"]).unwrap();
         assert_eq!(
             args.page_size_params,
-            strings(DEFAULT_PAGE_SIZE_PARAMS),
+            to_strings(DEFAULT_PAGE_SIZE_PARAMS),
             "page size params should default to the built-in names"
         );
     }
@@ -303,7 +300,7 @@ mod tests {
             Args::try_parse_from(["hermit", "--specs", "a.yaml", "--page-params", "p,pg"]).unwrap();
         assert_eq!(
             args.page_params,
-            strings(&["p", "pg"]),
+            to_strings(&["p", "pg"]),
             "page params should be the configured names only"
         );
     }
@@ -320,7 +317,7 @@ mod tests {
         .unwrap();
         assert_eq!(
             args.page_size_params,
-            strings(&["count", "take"]),
+            to_strings(&["count", "take"]),
             "page size params should be the configured names only"
         );
     }
