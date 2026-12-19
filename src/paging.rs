@@ -456,6 +456,21 @@ mod tests {
     }
 
     #[test]
+    fn full_last_page_has_no_next_page() {
+        let body = page_of(
+            orchard_envelope(),
+            4,
+            &[("page", "1"), ("itemsPerPage", "2")],
+            &orchard_paging(),
+        );
+        assert_eq!(
+            body["hasNextPage"],
+            json!(false),
+            "a last page filled exactly to its size should have no next page"
+        );
+    }
+
+    #[test]
     fn first_page_has_no_previous_page() {
         let body = page_of(
             orchard_envelope(),
