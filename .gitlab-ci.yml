@@ -119,6 +119,18 @@ run_unit_tests:
     - job: find_secrets
       optional: true
 
+run_clippy:
+  extends: .cargo_cache
+  stage: test
+  script:
+    - cargo clippy --all-targets -- -D warnings
+  rules:
+    - if: "$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH && $CI_PIPELINE_SOURCE != 'schedule'"
+    - if: "$CI_PIPELINE_SOURCE == 'merge_request_event'"
+  needs:
+    - job: find_secrets
+      optional: true
+
 analyze:
   stage: test
   image:
