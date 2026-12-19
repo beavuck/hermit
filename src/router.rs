@@ -213,8 +213,7 @@ fn get_collection(
         let templates = state
             .collection_templates
             .get(&cfg.axum_path)
-            .cloned()
-            .unwrap_or_default();
+            .map_or_default(Vec::as_slice);
         let filled = if use_examples() {
             fill_to_count(templates, state.min_items, state.max_items)
         } else if let Some(generator) = state.item_generators.get(&cfg.axum_path) {

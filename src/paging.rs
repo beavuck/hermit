@@ -210,34 +210,39 @@ mod tests {
     }
 
     fn page_of(
-        mock_body: Option<Value>,
+        mock_body: Value,
         item_count: usize,
         pairs: &[(&str, &str)],
-        paging: PagingSpec,
+        paging: &PagingSpec,
     ) -> Value {
         let items = numbered_items(item_count);
-        paged_response(&mock_body, items.iter().collect(), &query(pairs), &paging)
+        paged_response(
+            &Some(mock_body),
+            items.iter().collect(),
+            &query(pairs),
+            paging,
+        )
     }
 
-    fn bare_array() -> Option<Value> {
-        Some(json!([]))
+    fn bare_array() -> Value {
+        json!([])
     }
 
-    fn orchard_envelope() -> Option<Value> {
-        Some(json!({
+    fn orchard_envelope() -> Value {
+        json!({
             "items": [],
             "totalItems": 0,
             "hasNextPage": false,
             "hasPreviousPage": false
-        }))
+        })
     }
 
-    fn lighthouse_envelope() -> Option<Value> {
-        Some(json!({ "items": [], "totalPages": 0, "totalElements": 0 }))
+    fn lighthouse_envelope() -> Value {
+        json!({ "items": [], "totalPages": 0, "totalElements": 0 })
     }
 
-    fn taskflow_envelope() -> Option<Value> {
-        Some(json!({ "data": [], "total": 0, "page": 0, "limit": 0 }))
+    fn taskflow_envelope() -> Value {
+        json!({ "data": [], "total": 0, "page": 0, "limit": 0 })
     }
 
     // --- slicing ---
@@ -248,7 +253,7 @@ mod tests {
             bare_array(),
             5,
             &[("page", "2"), ("limit", "2")],
-            taskflow_paging(),
+            &taskflow_paging(),
         );
         assert_eq!(
             body,
@@ -263,7 +268,7 @@ mod tests {
             bare_array(),
             5,
             &[("pageOffset", "1"), ("pageSize", "2")],
-            lighthouse_paging(),
+            &lighthouse_paging(),
         );
         assert_eq!(
             body,
@@ -278,7 +283,7 @@ mod tests {
             bare_array(),
             5,
             &[("page", "0"), ("itemsPerPage", "3")],
-            orchard_paging(),
+            &orchard_paging(),
         );
         assert_eq!(
             body,
@@ -293,7 +298,7 @@ mod tests {
             bare_array(),
             5,
             &[("page", "3"), ("limit", "2")],
-            taskflow_paging(),
+            &taskflow_paging(),
         );
         assert_eq!(
             body,
@@ -304,7 +309,7 @@ mod tests {
 
     #[test]
     fn missing_page_index_returns_the_first_page() {
-        let body = page_of(bare_array(), 5, &[("limit", "2")], taskflow_paging());
+        let body = page_of(bare_array(), 5, &[("limit", "2")], &taskflow_paging());
         assert_eq!(
             body,
             json!([{ "id": 1 }, { "id": 2 }]),
@@ -318,7 +323,7 @@ mod tests {
             bare_array(),
             5,
             &[("page", "0"), ("limit", "2")],
-            taskflow_paging(),
+            &taskflow_paging(),
         );
         assert_eq!(
             body,
@@ -333,14 +338,14 @@ mod tests {
             bare_array(),
             5,
             &[("page", "9"), ("limit", "2")],
-            taskflow_paging(),
+            &taskflow_paging(),
         );
         assert_eq!(body, json!([]), "page past the end should be empty");
     }
 
     #[test]
     fn missing_page_size_without_spec_default_returns_all_items() {
-        let body = page_of(bare_array(), 5, &[("page", "1")], taskflow_paging());
+        let body = page_of(bare_array(), 5, &[("page", "1")], &taskflow_paging());
         assert_eq!(
             body.as_array().map(Vec::len),
             Some(5),
@@ -354,7 +359,7 @@ mod tests {
             bare_array(),
             5,
             &[],
-            paging(("page", 1), ("limit", Some(2))),
+            &paging(("page", 1), ("limit", Some(2))),
         );
         assert_eq!(
             body,
@@ -369,7 +374,7 @@ mod tests {
             bare_array(),
             5,
             &[("page", "two"), ("limit", "lots")],
-            taskflow_paging(),
+            &taskflow_paging(),
         );
         assert_eq!(
             body.as_array().map(Vec::len),
@@ -380,7 +385,7 @@ mod tests {
 
     #[test]
     fn zero_page_size_returns_no_items() {
-        let body = page_of(bare_array(), 5, &[("limit", "0")], taskflow_paging());
+        let body = page_of(bare_array(), 5, &[("limit", "0")], &taskflow_paging());
         assert_eq!(body, json!([]), "page size 0 should return no items");
     }
 
@@ -390,7 +395,7 @@ mod tests {
             bare_array(),
             5,
             &[("page", "2"), ("limit", "2")],
-            PagingSpec::default(),
+            &PagingSpec::default(),
         );
         assert_eq!(
             body.as_array().map(Vec::len),
@@ -401,7 +406,7 @@ mod tests {
 
     #[test]
     fn paging_names_the_route_does_not_declare_are_ignored() {
-        let body = page_of(bare_array(), 5, &[("pageSize", "2")], taskflow_paging());
+        let body = page_of(bare_array(), 5, &[("pageSize", "2")], &taskflow_paging());
         assert_eq!(
             body.as_array().map(Vec::len),
             Some(5),
@@ -417,7 +422,7 @@ mod tests {
             orchard_envelope(),
             5,
             &[("page", "1"), ("itemsPerPage", "2")],
-            orchard_paging(),
+            &orchard_paging(),
         );
         assert_eq!(
             body,
@@ -437,7 +442,7 @@ mod tests {
             orchard_envelope(),
             5,
             &[("page", "2"), ("itemsPerPage", "2")],
-            orchard_paging(),
+            &orchard_paging(),
         );
         assert_eq!(
             body["hasNextPage"],
@@ -452,7 +457,7 @@ mod tests {
             orchard_envelope(),
             5,
             &[("page", "0"), ("itemsPerPage", "2")],
-            orchard_paging(),
+            &orchard_paging(),
         );
         assert_eq!(
             body["hasPreviousPage"],
@@ -467,7 +472,7 @@ mod tests {
             lighthouse_envelope(),
             5,
             &[("pageOffset", "0"), ("pageSize", "2")],
-            lighthouse_paging(),
+            &lighthouse_paging(),
         );
         assert_eq!(
             body,
@@ -486,7 +491,7 @@ mod tests {
             taskflow_envelope(),
             5,
             &[("page", "2"), ("limit", "2")],
-            taskflow_paging(),
+            &taskflow_paging(),
         );
         assert_eq!(
             body,
@@ -502,7 +507,7 @@ mod tests {
 
     #[test]
     fn unpaged_envelope_reports_a_single_page() {
-        let body = page_of(lighthouse_envelope(), 5, &[], lighthouse_paging());
+        let body = page_of(lighthouse_envelope(), 5, &[], &lighthouse_paging());
         assert_eq!(
             body["totalPages"],
             json!(1),
@@ -512,7 +517,7 @@ mod tests {
 
     #[test]
     fn empty_collection_reports_zero_pages() {
-        let body = page_of(lighthouse_envelope(), 0, &[], lighthouse_paging());
+        let body = page_of(lighthouse_envelope(), 0, &[], &lighthouse_paging());
         assert_eq!(
             body["totalPages"],
             json!(0),
@@ -523,10 +528,10 @@ mod tests {
     #[test]
     fn metadata_fields_absent_from_the_envelope_are_not_added() {
         let body = page_of(
-            Some(json!({ "items": [] })),
+            json!({ "items": [] }),
             5,
             &[("page", "1"), ("limit", "2")],
-            taskflow_paging(),
+            &taskflow_paging(),
         );
         assert_eq!(
             body,

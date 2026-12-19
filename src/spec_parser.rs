@@ -1366,10 +1366,10 @@ mod tests {
         )))
     }
 
-    fn paging_with_names(operation_params: &str, names: PagingNames) -> PagingSpec {
+    fn paging_with_names(operation_params: &str, names: &PagingNames) -> PagingSpec {
         only_route_paging(extract_routes_with_paging_names(
             &paging_spec_yaml("", operation_params),
-            &names,
+            names,
         ))
     }
 
@@ -1391,11 +1391,11 @@ mod tests {
         paging_of("", operation_params)
     }
 
-    fn page_param(name: &str, first_page: usize) -> Option<PageParam> {
-        Some(PageParam {
+    fn page_param(name: &str, first_page: usize) -> PageParam {
+        PageParam {
             name: name.to_string(),
             first_page,
-        })
+        }
     }
 
     #[test]
@@ -1409,7 +1409,7 @@ mod tests {
         );
         assert_eq!(
             paging.page,
-            page_param("page", 1),
+            Some(page_param("page", 1)),
             "minimum 1 should make paging 1-based"
         );
     }
@@ -1425,7 +1425,7 @@ mod tests {
         );
         assert_eq!(
             paging.page,
-            page_param("pageNumber", 1),
+            Some(page_param("pageNumber", 1)),
             "default 1 should make paging 1-based"
         );
     }
@@ -1435,7 +1435,7 @@ mod tests {
         let paging = paging_with_params("\x20       - $ref: '#/components/parameters/PageParam'");
         assert_eq!(
             paging.page,
-            page_param("page", 1),
+            Some(page_param("page", 1)),
             "a $ref page param with minimum 1 should make paging 1-based"
         );
     }
@@ -1450,7 +1450,7 @@ mod tests {
         );
         assert_eq!(
             paging.page,
-            page_param("pageOffset", 0),
+            Some(page_param("pageOffset", 0)),
             "page param without hints should be 0-based"
         );
     }
@@ -1504,7 +1504,7 @@ mod tests {
         );
         assert_eq!(
             paging.page,
-            page_param("page", 1),
+            Some(page_param("page", 1)),
             "paging params declared on the path should apply to its operations"
         );
     }
@@ -1557,11 +1557,11 @@ mod tests {
              \x20         schema:\n\
              \x20           type: integer\n\
              \x20           minimum: 1",
-            custom_page_names(),
+            &custom_page_names(),
         );
         assert_eq!(
             paging.page,
-            page_param("p", 1),
+            Some(page_param("p", 1)),
             "a configured page param name should be recognized"
         );
     }
@@ -1573,7 +1573,7 @@ mod tests {
              \x20         in: query\n\
              \x20         schema:\n\
              \x20           type: integer",
-            custom_page_names(),
+            &custom_page_names(),
         );
         assert_eq!(
             paging.page, None,
@@ -1589,7 +1589,7 @@ mod tests {
              \x20         schema:\n\
              \x20           type: integer\n\
              \x20           default: 10",
-            custom_size_names(),
+            &custom_size_names(),
         );
         assert_eq!(
             paging.size,
@@ -1608,7 +1608,7 @@ mod tests {
              \x20         in: query\n\
              \x20         schema:\n\
              \x20           type: integer",
-            custom_size_names(),
+            &custom_size_names(),
         );
         assert_eq!(
             paging.size, None,
@@ -1623,7 +1623,7 @@ mod tests {
              \x20         in: query\n\
              \x20         schema:\n\
              \x20           type: integer",
-            custom_page_names(),
+            &custom_page_names(),
         );
         assert_eq!(
             paging.size,

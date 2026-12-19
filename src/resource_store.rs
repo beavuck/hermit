@@ -148,7 +148,7 @@ pub fn fill_to_count_with_generator(
     (0..target).map(|_| generator()).collect()
 }
 
-pub fn fill_to_count(template_items: Vec<Value>, min: usize, max: usize) -> Vec<Value> {
+pub fn fill_to_count(template_items: &[Value], min: usize, max: usize) -> Vec<Value> {
     if template_items.is_empty() {
         return Vec::new();
     }
@@ -379,7 +379,7 @@ mod tests {
     #[test]
     fn fill_to_count_replicates_single_item_to_exact_target() {
         let items = vec![json!({"id": "a", "name": "first"})];
-        let result = fill_to_count(items, 4, 4);
+        let result = fill_to_count(&items, 4, 4);
         assert_eq!(result.len(), 4);
     }
 
@@ -387,7 +387,7 @@ mod tests {
     fn fill_to_count_result_is_within_min_max_bounds() {
         for _ in 0..30 {
             let items = vec![json!({"id": "a"})];
-            let result = fill_to_count(items.clone(), 2, 6);
+            let result = fill_to_count(&items, 2, 6);
             assert!(
                 result.len() >= 2 && result.len() <= 6,
                 "expected len in 2..=6, got {}",
@@ -419,7 +419,7 @@ mod tests {
     #[test]
     fn fill_to_count_generates_fresh_ids_of_same_type_as_template() {
         let items = vec![json!({"id": 42, "name": "x"})];
-        let result = fill_to_count(items, 3, 3);
+        let result = fill_to_count(&items, 3, 3);
         assert!(
             result.iter().all(|v| v["id"].is_number()),
             "replicated items should have numeric ids matching the template type"

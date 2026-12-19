@@ -73,7 +73,7 @@ pub fn generate(schema: &YamlValue, root: &YamlValue, forced_variant: Option<&st
     while let Some(frame) = frame_stack.pop() {
         match frame {
             Frame::Eval { schema, forced } => process_eval(
-                schema,
+                &schema,
                 forced,
                 root,
                 &mut frame_stack,
@@ -82,7 +82,7 @@ pub fn generate(schema: &YamlValue, root: &YamlValue, forced_variant: Option<&st
             ),
             Frame::BuildObject { pending_keys } => collect_object(pending_keys, &mut value_stack),
             Frame::BuildArray => collect_array(&mut value_stack),
-            Frame::ExitRef { ref_path } => exit_ref(ref_path, &mut visiting_refs),
+            Frame::ExitRef { ref_path } => exit_ref(&ref_path, &mut visiting_refs),
         }
     }
 
@@ -90,14 +90,14 @@ pub fn generate(schema: &YamlValue, root: &YamlValue, forced_variant: Option<&st
 }
 
 fn process_eval(
-    schema: YamlValue,
+    schema: &YamlValue,
     forced: Option<String>,
     root: &YamlValue,
     frame_stack: &mut Vec<Frame>,
     value_stack: &mut Vec<JsonValue>,
     visiting_refs: &mut HashMap<String, usize>,
 ) {
-    if let Some(ref_path) = ref_path_of(&schema) {
+    if let Some(ref_path) = ref_path_of(schema) {
         let count = visiting_refs.entry(ref_path.clone()).or_insert(0);
         if *count > OBJECT_CIRCULAR_REFS_MAX_DEPTH {
             value_stack.push(JsonValue::Null);
@@ -106,12 +106,12 @@ fn process_eval(
         *count += 1;
         frame_stack.push(Frame::ExitRef { ref_path });
     }
-    let flat = flatten(&schema, root, forced.as_deref());
+    let flat = flatten(schema, root, forced.as_deref());
     if let Some(value) = override_value(&flat) {
         value_stack.push(value);
         return;
     }
-    schedule(flat, forced, frame_stack, value_stack);
+    schedule(&flat, forced, frame_stack, value_stack);
 }
 
 // When `$ref` is absent, `flatten` processes the original schema regardless,
@@ -121,8 +121,8 @@ fn ref_path_of(schema: &YamlValue) -> Option<String> {
     schema.get("$ref")?.as_str().map(String::from)
 }
 
-fn exit_ref(ref_path: String, visiting_refs: &mut HashMap<String, usize>) {
-    if let Some(count) = visiting_refs.get_mut(&ref_path) {
+fn exit_ref(ref_path: &str, visiting_refs: &mut HashMap<String, usize>) {
+    if let Some(count) = visiting_refs.get_mut(ref_path) {
         *count -= 1;
     }
 }
@@ -164,19 +164,19 @@ fn override_value(flat: &YamlValue) -> Option<JsonValue> {
 }
 
 fn schedule(
-    flat: YamlValue,
+    flat: &YamlValue,
     forced: Option<String>,
     frame_stack: &mut Vec<Frame>,
     value_stack: &mut Vec<JsonValue>,
 ) {
     match flat.get("type").and_then(|v| v.as_str()).unwrap_or("") {
-        "object" => schedule_object_children(flat, forced, frame_stack),
+        "object" => schedule_object_children(flat, forced.as_deref(), frame_stack),
         "array" => schedule_array_child(flat, forced, frame_stack, value_stack),
-        t => value_stack.push(primitive_fallback(&flat, t)),
+        t => value_stack.push(primitive_fallback(flat, t)),
     }
 }
 
-fn schedule_object_children(flat: YamlValue, forced: Option<String>, frame_stack: &mut Vec<Frame>) {
+fn schedule_object_children(flat: &YamlValue, forced: Option<&str>, frame_stack: &mut Vec<Frame>) {
     let mut pending_keys: VecDeque<String> = VecDeque::new();
     let mut eval_frames: Vec<Frame> = Vec::new();
 
@@ -191,7 +191,7 @@ fn schedule_object_children(flat: YamlValue, forced: Option<String>, frame_stack
                     pending_keys.push_back(key.to_string());
                     eval_frames.push(Frame::Eval {
                         schema: v.clone(),
-                        forced: forced.clone(),
+                        forced: forced.map(String::from),
                     });
                 }
             }
@@ -209,7 +209,7 @@ fn schedule_object_children(flat: YamlValue, forced: Option<String>, frame_stack
             pending_keys.push_back(key);
             eval_frames.push(Frame::Eval {
                 schema: add_props.clone(),
-                forced: forced.clone(),
+                forced: forced.map(String::from),
             });
         }
     }
@@ -223,7 +223,7 @@ fn schedule_object_children(flat: YamlValue, forced: Option<String>, frame_stack
 }
 
 fn schedule_array_child(
-    flat: YamlValue,
+    flat: &YamlValue,
     forced: Option<String>,
     frame_stack: &mut Vec<Frame>,
     value_stack: &mut Vec<JsonValue>,
