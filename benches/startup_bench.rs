@@ -1,3 +1,4 @@
+use beavuck_hermit::paging::PagingNames;
 use beavuck_hermit::{spec_loader, spec_parser};
 use criterion::{Criterion, criterion_group, criterion_main};
 
@@ -38,7 +39,7 @@ fn bench_load_all_parallel(c: &mut Criterion) {
         std::path::PathBuf::from(DOG_CAFE_PATH),
     ];
     c.bench_function("spec_load_all_parallel", |b| {
-        b.iter(|| spec_loader::load_all(std::hint::black_box(&paths)))
+        b.iter(|| spec_loader::load_all(std::hint::black_box(&paths), &PagingNames::default()))
     });
 }
 

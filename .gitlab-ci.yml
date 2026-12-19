@@ -144,20 +144,9 @@ analyze:
     - job: run_unit_tests
       optional: true
 
-build_hermit:
+.build_hermit:
   extends: .cargo_cache
   stage: build
-  parallel:
-    matrix:
-      - ARCH: amd64
-        RUST_TARGET: $X86_64_LINUX
-        RUSTFLAGS: "-C target-feature=+crt-static"
-      - ARCH: arm64
-        RUST_TARGET: $AARCH64_LINUX
-        RUSTFLAGS: "-C target-feature=+crt-static"
-      - ARCH: windows-amd64
-        RUST_TARGET: $X86_64_WINDOWS
-        RUSTFLAGS: ""
   cache:
     key: "cargo-$CI_COMMIT_REF_SLUG-$RUST_TARGET"
     paths:
@@ -174,14 +163,35 @@ build_hermit:
     expire_in: 1 day
     paths:
       - target/$RUST_TARGET/release/hermit*
-  rules:
-    - if: "$CI_PIPELINE_SOURCE == 'merge_request_event'"
-    - if: "$CI_COMMIT_TAG"
   needs:
     - job: find_secrets
       optional: true
     - job: run_unit_tests
       optional: true
+
+build_hermit_for_api_tests:
+  extends: .build_hermit
+  variables:
+    RUST_TARGET: $X86_64_LINUX
+    RUSTFLAGS: "-C target-feature=+crt-static"
+  rules:
+    - if: "$CI_PIPELINE_SOURCE == 'merge_request_event'"
+
+build_hermit:
+  extends: .build_hermit
+  parallel:
+    matrix:
+      - ARCH: amd64
+        RUST_TARGET: $X86_64_LINUX
+        RUSTFLAGS: "-C target-feature=+crt-static"
+      - ARCH: arm64
+        RUST_TARGET: $AARCH64_LINUX
+        RUSTFLAGS: "-C target-feature=+crt-static"
+      - ARCH: windows-amd64
+        RUST_TARGET: $X86_64_WINDOWS
+        RUSTFLAGS: ""
+  rules:
+    - if: "$CI_COMMIT_TAG"
 
 run_api_tests:
   stage: build
@@ -195,12 +205,7 @@ run_api_tests:
   needs:
     - job: find_secrets
       optional: true
-    - job: build_hermit
-      parallel:
-        matrix:
-          - ARCH: amd64
-            RUST_TARGET: $X86_64_LINUX
-            RUSTFLAGS: "-C target-feature=+crt-static"
+    - job: build_hermit_for_api_tests
 
 publish_to_cargo:
   extends: .cargo_cache

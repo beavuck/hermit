@@ -3,7 +3,7 @@ use std::sync::{Arc, RwLock};
 
 use axum::{
     Json, Router,
-    extract::{MatchedPath, State},
+    extract::{MatchedPath, Query, State},
     http::{Method, StatusCode, Uri},
     response::{IntoResponse, Response},
     routing::MethodRouter,
@@ -12,10 +12,11 @@ use axum::{
 use crate::cli::CorsOrigins;
 use crate::constants::{DEFAULT_MAX_ITEMS, DEFAULT_MIN_ITEMS};
 use crate::http_method::HttpMethod;
+use crate::paging::paged_response;
 use crate::resource_generator::use_examples;
 use crate::resource_store::{
-    CrudStore, build_collection_response, extract_items_from_mock, fill_to_count,
-    fill_to_count_with_generator, is_item_pattern, json_value_to_string, new_id_like, new_uuid,
+    CrudStore, extract_items_from_mock, fill_to_count, fill_to_count_with_generator,
+    is_item_pattern, json_value_to_string, new_id_like, new_uuid,
 };
 use crate::spec_parser::RouteConfig;
 
@@ -145,6 +146,7 @@ async fn handle_readonly(
     matched: MatchedPath,
     uri: Uri,
     method: Method,
+    Query(query): Query<HashMap<String, String>>,
 ) -> Response {
     let key = route_key(method.as_str(), matched.as_str());
     let cfg = match state.routes.get(&key) {
@@ -156,7 +158,7 @@ async fn handle_readonly(
 
     match method {
         Method::GET if is_item_pattern(matched.as_str()) => get_item(&state, cfg, concrete),
-        Method::GET => get_collection(&state, cfg, concrete),
+        Method::GET => get_collection(&state, cfg, concrete, &query),
         Method::DELETE => delete_item(&state, cfg, concrete),
         _ => {
             if cfg.status_code == StatusCode::NO_CONTENT.as_u16() {
@@ -202,7 +204,12 @@ fn get_item(state: &AppState, cfg: &RouteConfig, concrete: &str) -> Response {
     json_response(cfg.status_code, store.get_item(concrete).cloned())
 }
 
-fn get_collection(state: &AppState, cfg: &RouteConfig, concrete: &str) -> Response {
+fn get_collection(
+    state: &AppState,
+    cfg: &RouteConfig,
+    concrete: &str,
+    query: &HashMap<String, String>,
+) -> Response {
     let mut store = state.store.write().unwrap();
     if !store.collection_initialized(concrete) {
         let templates = state
@@ -230,7 +237,7 @@ fn get_collection(state: &AppState, cfg: &RouteConfig, concrete: &str) -> Respon
         store.init_collection(concrete);
     }
     let items = store.collection_items(concrete).unwrap_or_default();
-    let body = build_collection_response(&cfg.body, items);
+    let body = paged_response(&cfg.body, items, query, &cfg.paging);
     json_response(cfg.status_code, Some(body))
 }
 
@@ -422,6 +429,7 @@ mod tests {
     use tower::ServiceExt;
 
     use crate::http_method::HttpMethod;
+    use crate::paging::{PageParam, PagingSpec, SizeParam};
     use crate::spec_parser::RouteConfig;
 
     use super::{build, build_with_bounds};
@@ -1171,6 +1179,48 @@ mod tests {
         )
         .await;
         assert_eq!(response_json(response).await.as_array().unwrap().len(), 5);
+    }
+
+    #[tokio::test]
+    async fn get_collection_serves_the_page_requested_in_the_query_string() {
+        let paged_route = RouteConfig {
+            paging: PagingSpec {
+                page: Some(PageParam {
+                    name: "page".to_string(),
+                    first_page: 1,
+                }),
+                size: Some(SizeParam {
+                    name: "itemsPerPage".to_string(),
+                    default_size: None,
+                }),
+            },
+            ..route(
+                HttpMethod::Get,
+                "/items",
+                200,
+                Some(json!({ "items": [{ "id": "seed" }], "totalItems": 0 })),
+            )
+        };
+        let app = build_with_bounds(vec![paged_route], 5, 5);
+        let response = send(
+            app,
+            Request::builder()
+                .uri("/items?page=2&itemsPerPage=2")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await;
+        let body = response_json(response).await;
+        assert_eq!(
+            body["items"].as_array().map(Vec::len),
+            Some(2),
+            "requested page should hold 2 items"
+        );
+        assert_eq!(
+            body["totalItems"],
+            json!(5),
+            "total should count the whole collection"
+        );
     }
 
     // --- use_examples collection generation ---

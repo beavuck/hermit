@@ -1,0 +1,30 @@
+info:
+  name: get_labels_past_last_page
+  type: http
+  seq: 11
+
+http:
+  method: GET
+  url: "{{TASKFLOW_BASE_URL}}/labels?page=1000&limit=1"
+  auth: inherit
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+    - expression: res.body.items.length
+      operator: eq
+      value: "0"
+    - expression: res.body.page
+      operator: eq
+      value: "1000"
+    - expression: res.body.total
+      operator: gte
+      value: "1"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
