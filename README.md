@@ -95,6 +95,49 @@ curl -s -X POST http://localhost:8532/projects/abc/tasks \
 # "bug"
 ```
 
+### 📑 Paging
+
+When a collection `GET` declares paging query parameters, Hermit serves the requested page of its in-memory collection:
+
+```bash
+# 7 projects in the collection, 3 per page -- page 3 holds the last one
+curl -s 'http://localhost:8532/projects?page=3&limit=3' | jq '{page, limit, total, items: (.items | length)}'
+# {
+#   "page": 3,
+#   "limit": 3,
+#   "total": 7,
+#   "items": 1
+# }
+```
+
+| Parameter role | Recognized names                                                   |
+|----------------|--------------------------------------------------------------------|
+| Page index     | `page`, `pageNumber`, `pageIndex`, `pageOffset`                    |
+| Page size      | `size`, `pageSize`, `itemsPerPage`, `perPage`, `per_page`, `limit` |
+
+- Only query parameters the route declares in the spec count -- undeclared ones are ignored.
+- To use other names, pass `--page-params` and/or `--page-size-params` (see [options](docs/options.md)); each
+  replaces the built-in names for its role.
+- Pages are 1-based when the page parameter's schema has `minimum: 1` or `default: 1`, 0-based otherwise.
+- Without a page size in the request, the size parameter's `default` applies; without one, every item is returned.
+- Envelope fields that exist in the response schema get values that match the served page:
+  `total`, `totalItems`, `totalElements`, `totalCount`, `totalPages`, `hasNextPage`, `hasPreviousPage`, and the
+  declared page and size parameters' names.
+
+If a generic envelope's item type is a `oneOf`, narrow it per endpoint so Hermit generates the right items:
+
+```yaml
+schema:
+  allOf:
+    - $ref: '#/components/schemas/Page'
+    - type: object
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/User'
+```
+
 ### 📄 Response generation
 
 Response field values are resolved in priority order:

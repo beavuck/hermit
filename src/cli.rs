@@ -1,4 +1,10 @@
-use crate::constants::{DEFAULT_MAX_ITEMS, DEFAULT_MIN_ITEMS, DEFAULT_PORT};
+use crate::constants::{
+    DEFAULT_MAX_ITEMS, 
+    DEFAULT_MIN_ITEMS, 
+    DEFAULT_PAGE_PARAMS, 
+    DEFAULT_PAGE_SIZE_PARAMS,
+    DEFAULT_PORT,
+};
 
 #[derive(Debug, PartialEq, Clone)]
 pub enum CorsOrigins {
@@ -52,6 +58,16 @@ pub struct Args {
     #[arg(long, default_value_t = false, env = "HERMIT_USE_EXAMPLES")]
     pub use_examples: bool,
 
+    /// Query parameter names that hold the page index, comma-separated.
+    /// Replaces the built-in names when set.
+    #[arg(long, value_delimiter = ',', default_values = DEFAULT_PAGE_PARAMS, env = "HERMIT_PAGE_PARAMS")]
+    pub page_params: Vec<String>,
+
+    /// Query parameter names that hold the page size, comma-separated.
+    /// Replaces the built-in names when set.
+    #[arg(long, value_delimiter = ',', default_values = DEFAULT_PAGE_SIZE_PARAMS, env = "HERMIT_PAGE_SIZE_PARAMS")]
+    pub page_size_params: Vec<String>,
+
     /// Allowed CORS origins. Use `*` to allow all origins, or a comma-separated list of specific origins.
     #[arg(long, default_value = "*", env = "HERMIT_CORS_ALLOWED_ORIGINS")]
     pub cors_allowed_origins: CorsOrigins,
@@ -88,7 +104,9 @@ mod tests {
     use clap::Parser;
 
     use super::{Args, CorsOrigins};
-    use crate::constants::{DEFAULT_MAX_ITEMS, DEFAULT_MIN_ITEMS};
+    use crate::constants::{
+        DEFAULT_MAX_ITEMS, DEFAULT_MIN_ITEMS, DEFAULT_PAGE_PARAMS, DEFAULT_PAGE_SIZE_PARAMS,
+    };
 
     #[test]
     fn min_items_and_max_items_have_correct_defaults() {
@@ -251,6 +269,60 @@ mod tests {
             Args::try_parse_from(["hermit", "--specs-dir", "specs_assets/taskflow.openapi.yml"])
                 .unwrap();
         assert!(args.validate().is_err());
+    }
+
+    // --- paging param names ---
+
+    fn strings(names: &[&str]) -> Vec<String> {
+        names.iter().map(|name| name.to_string()).collect()
+    }
+
+    #[test]
+    fn page_params_default_to_built_in_names() {
+        let args = Args::try_parse_from(["hermit", "--specs", "a.yaml"]).unwrap();
+        assert_eq!(
+            args.page_params,
+            strings(DEFAULT_PAGE_PARAMS),
+            "page params should default to the built-in names"
+        );
+    }
+
+    #[test]
+    fn page_size_params_default_to_built_in_names() {
+        let args = Args::try_parse_from(["hermit", "--specs", "a.yaml"]).unwrap();
+        assert_eq!(
+            args.page_size_params,
+            strings(DEFAULT_PAGE_SIZE_PARAMS),
+            "page size params should default to the built-in names"
+        );
+    }
+
+    #[test]
+    fn page_params_can_be_configured_via_cli() {
+        let args =
+            Args::try_parse_from(["hermit", "--specs", "a.yaml", "--page-params", "p,pg"]).unwrap();
+        assert_eq!(
+            args.page_params,
+            strings(&["p", "pg"]),
+            "page params should be the configured names only"
+        );
+    }
+
+    #[test]
+    fn page_size_params_can_be_configured_via_cli() {
+        let args = Args::try_parse_from([
+            "hermit",
+            "--specs",
+            "a.yaml",
+            "--page-size-params",
+            "count,take",
+        ])
+        .unwrap();
+        assert_eq!(
+            args.page_size_params,
+            strings(&["count", "take"]),
+            "page size params should be the configured names only"
+        );
     }
 
     // --- CORS allowed origins ---

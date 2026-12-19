@@ -18,6 +18,7 @@ src/
   primitive_generator.rs Generates random primitives (strings, numbers, booleans) respecting format/bounds
   resource_generator.rs  Generates a serde_json::Value from a resolved schema (iterative, not recursive)
   resource_store.rs      In-memory CRUD store (CrudStore), keyed by path
+  paging.rs              Slices collections to the requested page and fills envelope paging fields
   router.rs              Builds the axum Router; AppState; request handlers
 ```
 
@@ -34,10 +35,10 @@ sequenceDiagram
     participant resource_generator
     participant router
     participant axum
-    CLI ->> spec_loader: load_all(paths) or load_dir(dir)
+    CLI ->> spec_loader: load_all(paths, paging_names) or load_dir(dir, paging_names)
     par for each spec file (std::thread)
         spec_loader ->> spec_loader: read & parse YAML
-        spec_loader ->> spec_parser: extract_routes(spec)
+        spec_loader ->> spec_parser: extract_routes_with_paging_names(spec, paging_names)
         note over spec_parser, resource_generator: For each (path, method) in spec.paths
         spec_parser ->> resource_generator: generate(schema) — rayon par_iter for discriminator variants
         resource_generator -->> spec_parser: serde_json::Value
@@ -66,6 +67,7 @@ server is listening, every route has its response pre-built and its item generat
 | `variants`            | Map of discriminator value → pre-generated body                         |
 | `item_generator`      | Closure that generates a fresh item (used when `--use-examples` is off) |
 | `read_only_fields`    | Fields the server keeps regardless of client input                      |
+| `paging`              | Declared page/size query params, page base (0 or 1), default page size  |
 
 **`AppState`** — shared across all requests via `Arc`:
 
@@ -146,7 +148,7 @@ flowchart LR
     ro --> lookup[(AppState\nroute map)]
     lookup -- 204 route --> 204[204 No Content]
     lookup -- item GET --> seed[seed store if missing\ninject ID into body]
-    lookup -- collection GET --> coll[init collection if empty\nreturn array or envelope]
+    lookup -- collection GET --> coll[init collection if empty\nslice to requested page\nreturn array or envelope]
     lookup -- DELETE --> del[remove from store]
     lookup -- not found --> 404[404]
     wb --> lookup
@@ -160,11 +162,13 @@ flowchart LR
     store --> resp[201 + Location header\nor 200 + body]
 ```
 
-The route lookup key is `"METHOD /path/{param}"`. Notable behaviours:
+The route lookup key is `"METHOD /path/{param}"`. Notable behaviors:
 
 - **GET item**: auto-seeds the store on first access, injecting the URL's `{id}` into the response body.
 - **GET collection**: initializes with `min_items`–`max_items` seed items on first access. The response is either a
-  bare array or an envelope object (when the spec wraps the array in a container object).
+  bare array or an envelope object (when the spec wraps the array in a container object). When the route declares
+  paging query params, only the requested page is returned, and the envelope's total, page-count and next/previous
+  fields are set to match it.
 - **POST**: generates a fresh ID, stores the merged item, and returns `201 + Location` when no body is in the spec, or
   `200 + body` otherwise.
 - **PUT/PATCH**: PATCH reads the existing item first, then merges; PUT replaces from the spec default.

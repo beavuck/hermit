@@ -3,6 +3,9 @@ use std::sync::Arc;
 use yaml_serde::Value;
 
 use crate::http_method::HttpMethod;
+use crate::paging::{
+    ONE_BASED_FIRST_PAGE, PageParam, PagingNames, PagingSpec, SizeParam, ZERO_BASED_FIRST_PAGE,
+};
 use rayon::prelude::*;
 
 pub fn resolve_ref<'a>(root: &'a Value, ref_str: &str) -> Option<&'a Value> {
@@ -227,6 +230,7 @@ pub struct RouteConfig {
     pub variants: Option<HashMap<String, serde_json::Value>>,
     pub item_generator: Option<Arc<dyn Fn() -> serde_json::Value + Send + Sync>>,
     pub read_only_fields: HashSet<String>,
+    pub paging: PagingSpec,
 }
 
 impl Default for RouteConfig {
@@ -240,11 +244,19 @@ impl Default for RouteConfig {
             variants: None,
             item_generator: None,
             read_only_fields: Default::default(),
+            paging: PagingSpec::default(),
         }
     }
 }
 
 pub fn extract_routes(spec: &Value) -> Vec<RouteConfig> {
+    extract_routes_with_paging_names(spec, &PagingNames::default())
+}
+
+pub fn extract_routes_with_paging_names(
+    spec: &Value,
+    paging_names: &PagingNames,
+) -> Vec<RouteConfig> {
     let spec_arc = Arc::new(spec.clone());
     let base = server_base_path(spec);
     let Some(paths) = spec.get("paths").and_then(|v| v.as_mapping()) else {
@@ -258,11 +270,11 @@ pub fn extract_routes(spec: &Value) -> Vec<RouteConfig> {
         };
         let axum_path = format!("{}{}", base, path_str);
         for &method in HttpMethod::ALL {
-            if let Some(mut route) = path_item
-                .get(method.as_str())
-                .and_then(|op| route_for_operation(method, op, spec, &spec_arc))
+            if let Some(operation) = path_item.get(method.as_str())
+                && let Some(mut route) = route_for_operation(method, operation, spec, &spec_arc)
             {
                 route.axum_path = axum_path.clone();
+                route.paging = paging_spec(path_item, operation, spec, paging_names);
                 routes.push(route);
             }
         }
@@ -401,6 +413,69 @@ fn extract_item_schema(response_schema: &Value, root: &Value) -> Option<Value> {
         })
         .and_then(|arr_schema| arr_schema.get("items"))
         .cloned()
+}
+
+fn paging_spec(
+    path_item: &Value,
+    operation: &Value,
+    root: &Value,
+    names: &PagingNames,
+) -> PagingSpec {
+    let params = query_params(path_item, operation, root);
+    PagingSpec {
+        page: params.iter().find_map(|p| page_param(p, &names.page)),
+        size: params.iter().find_map(|p| size_param(p, &names.size)),
+    }
+}
+
+// Operation parameters come first so they override path parameters of the same name.
+fn query_params<'a>(path_item: &'a Value, operation: &'a Value, root: &'a Value) -> Vec<&'a Value> {
+    [operation, path_item]
+        .into_iter()
+        .filter_map(|holder| holder.get("parameters").and_then(|v| v.as_sequence()))
+        .flatten()
+        .filter_map(|param| resolve_param(param, root))
+        .filter(|param| param.get("in").and_then(|v| v.as_str()) == Some("query"))
+        .collect()
+}
+
+fn resolve_param<'a>(param: &'a Value, root: &'a Value) -> Option<&'a Value> {
+    match param.get("$ref").and_then(|v| v.as_str()) {
+        Some(ref_str) => resolve_ref(root, ref_str),
+        None => Some(param),
+    }
+}
+
+fn page_param(param: &Value, names: &[String]) -> Option<PageParam> {
+    let name = named_among(param, names)?;
+    let schema = param.get("schema");
+    let hints_one_based = ["minimum", "default"].iter().any(|hint| {
+        schema.and_then(|s| s.get(*hint)).and_then(|v| v.as_u64())
+            == Some(ONE_BASED_FIRST_PAGE as u64)
+    });
+    Some(PageParam {
+        name,
+        first_page: if hints_one_based {
+            ONE_BASED_FIRST_PAGE
+        } else {
+            ZERO_BASED_FIRST_PAGE
+        },
+    })
+}
+
+fn size_param(param: &Value, names: &[String]) -> Option<SizeParam> {
+    let name = named_among(param, names)?;
+    let default_size = param
+        .get("schema")
+        .and_then(|s| s.get("default"))
+        .and_then(|v| v.as_u64())
+        .and_then(|n| usize::try_from(n).ok());
+    Some(SizeParam { name, default_size })
+}
+
+fn named_among(param: &Value, names: &[String]) -> Option<String> {
+    let name = param.get("name")?.as_str()?;
+    names.iter().any(|n| n == name).then(|| name.to_string())
 }
 
 fn first_success_response(responses: &Value) -> (u16, &Value) {
@@ -813,7 +888,7 @@ mod tests {
     #[test]
     fn load_all_returns_routes_from_all_specs_in_parallel() {
         let path = std::path::PathBuf::from("specs_assets/taskflow.openapi.yml");
-        let routes = load_all(&[path.clone(), path]);
+        let routes = load_all(&[path.clone(), path], &PagingNames::default());
         assert!(routes.len() >= 2, "expected routes from both specs");
     }
 
@@ -1238,6 +1313,323 @@ mod tests {
         assert!(
             routes[0].body.is_some(),
             "206 response should generate a body"
+        );
+    }
+
+    // --- paging ---
+
+    fn parameters_block(indent: &str, params: &str) -> String {
+        if params.is_empty() {
+            String::new()
+        } else {
+            format!("{indent}parameters:\n{params}\n")
+        }
+    }
+
+    fn paging_spec_yaml(path_params: &str, operation_params: &str) -> Value {
+        yaml(&format!(
+            "components:\n\
+             \x20 parameters:\n\
+             \x20   PageParam:\n\
+             \x20     name: page\n\
+             \x20     in: query\n\
+             \x20     schema:\n\
+             \x20       type: integer\n\
+             \x20       minimum: 1\n\
+             paths:\n\
+             \x20 /items:\n\
+             {}\
+             \x20   get:\n\
+             {}\
+             \x20     responses:\n\
+             \x20       '200':\n\
+             \x20         description: OK",
+            parameters_block("    ", path_params),
+            parameters_block("      ", operation_params),
+        ))
+    }
+
+    fn only_route_paging(routes: Vec<RouteConfig>) -> PagingSpec {
+        routes
+            .into_iter()
+            .next()
+            .expect("spec should yield one route")
+            .paging
+    }
+
+    fn paging_of(path_params: &str, operation_params: &str) -> PagingSpec {
+        only_route_paging(extract_routes(&paging_spec_yaml(
+            path_params,
+            operation_params,
+        )))
+    }
+
+    fn paging_with_names(operation_params: &str, names: PagingNames) -> PagingSpec {
+        only_route_paging(extract_routes_with_paging_names(
+            &paging_spec_yaml("", operation_params),
+            &names,
+        ))
+    }
+
+    fn custom_page_names() -> PagingNames {
+        PagingNames {
+            page: vec!["p".to_string()],
+            ..PagingNames::default()
+        }
+    }
+
+    fn custom_size_names() -> PagingNames {
+        PagingNames {
+            size: vec!["count".to_string()],
+            ..PagingNames::default()
+        }
+    }
+
+    fn paging_with_params(operation_params: &str) -> PagingSpec {
+        paging_of("", operation_params)
+    }
+
+    fn page_param(name: &str, first_page: usize) -> Option<PageParam> {
+        Some(PageParam {
+            name: name.to_string(),
+            first_page,
+        })
+    }
+
+    #[test]
+    fn page_param_with_minimum_one_makes_paging_one_based() {
+        let paging = paging_with_params(
+            "\x20       - name: page\n\
+             \x20         in: query\n\
+             \x20         schema:\n\
+             \x20           type: integer\n\
+             \x20           minimum: 1",
+        );
+        assert_eq!(
+            paging.page,
+            page_param("page", 1),
+            "minimum 1 should make paging 1-based"
+        );
+    }
+
+    #[test]
+    fn page_param_with_default_one_makes_paging_one_based() {
+        let paging = paging_with_params(
+            "\x20       - name: pageNumber\n\
+             \x20         in: query\n\
+             \x20         schema:\n\
+             \x20           type: integer\n\
+             \x20           default: 1",
+        );
+        assert_eq!(
+            paging.page,
+            page_param("pageNumber", 1),
+            "default 1 should make paging 1-based"
+        );
+    }
+
+    #[test]
+    fn page_param_referenced_from_components_is_resolved() {
+        let paging = paging_with_params("\x20       - $ref: '#/components/parameters/PageParam'");
+        assert_eq!(
+            paging.page,
+            page_param("page", 1),
+            "a $ref page param with minimum 1 should make paging 1-based"
+        );
+    }
+
+    #[test]
+    fn page_param_without_hints_makes_paging_zero_based() {
+        let paging = paging_with_params(
+            "\x20       - name: pageOffset\n\
+             \x20         in: query\n\
+             \x20         schema:\n\
+             \x20           type: integer",
+        );
+        assert_eq!(
+            paging.page,
+            page_param("pageOffset", 0),
+            "page param without hints should be 0-based"
+        );
+    }
+
+    #[test]
+    fn size_param_default_becomes_paging_default_size() {
+        let paging = paging_with_params(
+            "\x20       - name: limit\n\
+             \x20         in: query\n\
+             \x20         schema:\n\
+             \x20           type: integer\n\
+             \x20           default: 20",
+        );
+        assert_eq!(
+            paging.size,
+            Some(SizeParam {
+                name: "limit".to_string(),
+                default_size: Some(20),
+            }),
+            "size param default should become the default page size"
+        );
+    }
+
+    #[test]
+    fn size_param_without_default_has_no_default_size() {
+        let paging = paging_with_params(
+            "\x20       - name: itemsPerPage\n\
+             \x20         in: query\n\
+             \x20         schema:\n\
+             \x20           type: integer",
+        );
+        assert_eq!(
+            paging.size,
+            Some(SizeParam {
+                name: "itemsPerPage".to_string(),
+                default_size: None,
+            }),
+            "size param without default should have no default size"
+        );
+    }
+
+    #[test]
+    fn path_level_paging_params_are_read() {
+        let paging = paging_of(
+            "\x20     - name: page\n\
+             \x20       in: query\n\
+             \x20       schema:\n\
+             \x20         type: integer\n\
+             \x20         minimum: 1",
+            "",
+        );
+        assert_eq!(
+            paging.page,
+            page_param("page", 1),
+            "paging params declared on the path should apply to its operations"
+        );
+    }
+
+    #[test]
+    fn paging_names_outside_the_query_are_ignored() {
+        let paging = paging_with_params(
+            "\x20       - name: page\n\
+             \x20         in: header\n\
+             \x20         schema:\n\
+             \x20           type: integer",
+        );
+        assert_eq!(
+            paging,
+            PagingSpec::default(),
+            "only query params should count as paging params"
+        );
+    }
+
+    #[test]
+    fn non_paging_params_leave_paging_at_its_defaults() {
+        let paging = paging_with_params(
+            "\x20       - name: search\n\
+             \x20         in: query\n\
+             \x20         schema:\n\
+             \x20           type: string\n\
+             \x20           default: '1'",
+        );
+        assert_eq!(
+            paging,
+            PagingSpec::default(),
+            "unrelated params should not affect paging"
+        );
+    }
+
+    #[test]
+    fn route_without_params_is_not_paged() {
+        assert_eq!(
+            paging_of("", ""),
+            PagingSpec::default(),
+            "a route without params should not be paged"
+        );
+    }
+
+    #[test]
+    fn custom_page_name_is_recognized() {
+        let paging = paging_with_names(
+            "\x20       - name: p\n\
+             \x20         in: query\n\
+             \x20         schema:\n\
+             \x20           type: integer\n\
+             \x20           minimum: 1",
+            custom_page_names(),
+        );
+        assert_eq!(
+            paging.page,
+            page_param("p", 1),
+            "a configured page param name should be recognized"
+        );
+    }
+
+    #[test]
+    fn custom_page_names_replace_the_defaults() {
+        let paging = paging_with_names(
+            "\x20       - name: page\n\
+             \x20         in: query\n\
+             \x20         schema:\n\
+             \x20           type: integer",
+            custom_page_names(),
+        );
+        assert_eq!(
+            paging.page, None,
+            "built-in page names should no longer match once custom ones are configured"
+        );
+    }
+
+    #[test]
+    fn custom_size_name_is_recognized() {
+        let paging = paging_with_names(
+            "\x20       - name: count\n\
+             \x20         in: query\n\
+             \x20         schema:\n\
+             \x20           type: integer\n\
+             \x20           default: 10",
+            custom_size_names(),
+        );
+        assert_eq!(
+            paging.size,
+            Some(SizeParam {
+                name: "count".to_string(),
+                default_size: Some(10),
+            }),
+            "a configured page size param name should be recognized"
+        );
+    }
+
+    #[test]
+    fn custom_size_names_replace_the_defaults() {
+        let paging = paging_with_names(
+            "\x20       - name: limit\n\
+             \x20         in: query\n\
+             \x20         schema:\n\
+             \x20           type: integer",
+            custom_size_names(),
+        );
+        assert_eq!(
+            paging.size, None,
+            "built-in size names should no longer match once custom ones are configured"
+        );
+    }
+
+    #[test]
+    fn default_size_names_remain_when_only_page_names_are_customized() {
+        let paging = paging_with_names(
+            "\x20       - name: limit\n\
+             \x20         in: query\n\
+             \x20         schema:\n\
+             \x20           type: integer",
+            custom_page_names(),
+        );
+        assert_eq!(
+            paging.size,
+            Some(SizeParam {
+                name: "limit".to_string(),
+                default_size: None,
+            }),
+            "customizing page names should leave the built-in size names in place"
         );
     }
 }

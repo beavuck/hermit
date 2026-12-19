@@ -1,7 +1,8 @@
 use std::path::Path;
 use yaml_serde::Value;
 
-use crate::spec_parser::{RouteConfig, extract_routes};
+use crate::paging::PagingNames;
+use crate::spec_parser::{RouteConfig, extract_routes_with_paging_names};
 
 pub fn load(path: &Path) -> Value {
     let text = std::fs::read_to_string(path)
@@ -10,7 +11,7 @@ pub fn load(path: &Path) -> Value {
         .unwrap_or_else(|e| panic!("{} should contain valid YAML or JSON: {e}", path.display()))
 }
 
-pub fn load_dir(path: &Path) -> Vec<RouteConfig> {
+pub fn load_dir(path: &Path, paging_names: &PagingNames) -> Vec<RouteConfig> {
     let files: Vec<std::path::PathBuf> = std::fs::read_dir(path)
         .expect("specs directory should be readable")
         .map(|e| e.expect("directory entry should be readable").path())
@@ -19,14 +20,15 @@ pub fn load_dir(path: &Path) -> Vec<RouteConfig> {
 
     assert!(!files.is_empty(), "specs directory should contain files");
 
-    load_all(&files)
+    load_all(&files, paging_names)
 }
 
-pub fn load_all(paths: &[std::path::PathBuf]) -> Vec<RouteConfig> {
+pub fn load_all(paths: &[std::path::PathBuf], paging_names: &PagingNames) -> Vec<RouteConfig> {
     let handles: Vec<_> = paths
         .iter()
         .map(|path| {
             let path = path.clone();
+            let paging_names = paging_names.clone();
             std::thread::spawn(move || {
                 let spec = load(&path);
                 assert!(
@@ -35,7 +37,7 @@ pub fn load_all(paths: &[std::path::PathBuf]) -> Vec<RouteConfig> {
                     path.display()
                 );
                 println!("Loaded spec: {}", path.display());
-                extract_routes(&spec)
+                extract_routes_with_paging_names(&spec, &paging_names)
             })
         })
         .collect();
@@ -66,7 +68,7 @@ mod tests {
 
     #[test]
     fn load_dir_returns_routes_from_all_files_in_directory() {
-        let routes = load_dir(Path::new("specs_assets"));
+        let routes = load_dir(Path::new("specs_assets"), &PagingNames::default());
         assert!(
             routes.len() >= 2,
             "expected routes from multiple spec files"
@@ -82,7 +84,7 @@ mod tests {
         for entry in std::fs::read_dir(&dir).unwrap() {
             std::fs::remove_file(entry.unwrap().path()).ok();
         }
-        load_dir(&dir);
+        load_dir(&dir, &PagingNames::default());
     }
 
     #[test]
@@ -91,6 +93,6 @@ mod tests {
         let dir = std::env::temp_dir().join("hermit_test_invalid_spec_dir_for_load_dir");
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::write(dir.join("not_openapi.yaml"), "foo: bar").unwrap();
-        load_dir(&dir);
+        load_dir(&dir, &PagingNames::default());
     }
 }
