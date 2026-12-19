@@ -211,12 +211,11 @@ fn discriminator_info(schema: &Value) -> Option<(String, Vec<String>)> {
     let keys = disc
         .get("mapping")
         .and_then(|m| m.as_mapping())
-        .map(|m| {
+        .map_or_default(|m| {
             m.keys()
                 .filter_map(|k| k.as_str().map(String::from))
                 .collect()
-        })
-        .unwrap_or_default();
+        });
     Some((prop_name.to_string(), keys))
 }
 
@@ -268,7 +267,7 @@ pub fn extract_routes_with_paging_names(
         let Some(path_str) = path_val.as_str() else {
             continue;
         };
-        let axum_path = format!("{}{}", base, path_str);
+        let axum_path = format!("{base}{path_str}");
         for &method in HttpMethod::ALL {
             if let Some(operation) = path_item.get(method.as_str())
                 && let Some(mut route) = route_for_operation(method, operation, spec, &spec_arc)
@@ -295,8 +294,7 @@ fn server_base_path(spec: &Value) -> String {
     let path = if url.contains("://") {
         url.splitn(4, '/')
             .nth(3)
-            .map(|p| format!("/{}", p))
-            .unwrap_or_default()
+            .map_or_default(|p| format!("/{p}"))
     } else {
         url.to_string()
     };
@@ -377,7 +375,9 @@ fn collect_read_only_fields(schema: &Value, root: &Value) -> HashSet<String> {
     if let Some(props) = flat.get("properties").and_then(|v| v.as_mapping()) {
         for (k, v) in props {
             if let Some(key) = k.as_str()
-                && v.get("readOnly").and_then(|b| b.as_bool()).unwrap_or(false)
+                && v.get("readOnly")
+                    .and_then(yaml_serde::Value::as_bool)
+                    .unwrap_or(false)
             {
                 fields.insert(key.to_string());
             }
@@ -450,7 +450,9 @@ fn page_param(param: &Value, names: &[String]) -> Option<PageParam> {
     let name = named_among(param, names)?;
     let schema = param.get("schema");
     let hints_one_based = ["minimum", "default"].iter().any(|hint| {
-        schema.and_then(|s| s.get(*hint)).and_then(|v| v.as_u64())
+        schema
+            .and_then(|s| s.get(*hint))
+            .and_then(yaml_serde::Value::as_u64)
             == Some(ONE_BASED_FIRST_PAGE as u64)
     });
     Some(PageParam {
@@ -468,7 +470,7 @@ fn size_param(param: &Value, names: &[String]) -> Option<SizeParam> {
     let default_size = param
         .get("schema")
         .and_then(|s| s.get("default"))
-        .and_then(|v| v.as_u64())
+        .and_then(yaml_serde::Value::as_u64)
         .and_then(|n| usize::try_from(n).ok());
     Some(SizeParam { name, default_size })
 }

@@ -17,13 +17,12 @@ pub(crate) fn primitive_fallback(schema: &YamlValue, schema_type: &str) -> JsonV
             let s = if fmt.is_empty() {
                 let min_len = schema
                     .get("minLength")
-                    .and_then(|v| v.as_u64())
+                    .and_then(yaml_serde::Value::as_u64)
                     .unwrap_or(0) as usize;
                 let max_len = schema
                     .get("maxLength")
-                    .and_then(|v| v.as_u64())
-                    .map(|v| v as usize)
-                    .unwrap_or(usize::MAX);
+                    .and_then(yaml_serde::Value::as_u64)
+                    .map_or(usize::MAX, |v| v as usize);
                 let word_count = rng.random_range(2..=5usize);
                 let mut s = (0..word_count)
                     .map(|_| random_word(&mut rng))
@@ -43,8 +42,8 @@ pub(crate) fn primitive_fallback(schema: &YamlValue, schema_type: &str) -> JsonV
             JsonValue::String(s)
         }
         "integer" | "number" => {
-            let min_opt = schema.get("minimum").and_then(|v| v.as_i64());
-            let max_opt = schema.get("maximum").and_then(|v| v.as_i64());
+            let min_opt = schema.get("minimum").and_then(yaml_serde::Value::as_i64);
+            let max_opt = schema.get("maximum").and_then(yaml_serde::Value::as_i64);
             let (min, max) = match (min_opt, max_opt) {
                 (Some(min), Some(max)) => (min, max),
                 (Some(min), None) => (min, min + 999),

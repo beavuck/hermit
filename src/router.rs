@@ -138,7 +138,7 @@ fn into_state_map(configs: Vec<RouteConfig>) -> HashMap<String, RouteConfig> {
 }
 
 fn route_key(method: &str, path: &str) -> String {
-    format!("{} {}", method, path)
+    format!("{method} {path}")
 }
 
 async fn handle_readonly(
@@ -217,22 +217,17 @@ fn get_collection(
             .get(&cfg.axum_path)
             .cloned()
             .unwrap_or_default();
-        let filled = if !use_examples() {
-            if let Some(generator) = state.item_generators.get(&cfg.axum_path) {
-                let generator = Arc::clone(generator);
-                fill_to_count_with_generator(state.min_items, state.max_items, move || generator())
-            } else {
-                fill_to_count(templates, state.min_items, state.max_items)
-            }
+        let filled = if use_examples() {
+            fill_to_count(templates, state.min_items, state.max_items)
+        } else if let Some(generator) = state.item_generators.get(&cfg.axum_path) {
+            let generator = Arc::clone(generator);
+            fill_to_count_with_generator(state.min_items, state.max_items, move || generator())
         } else {
             fill_to_count(templates, state.min_items, state.max_items)
         };
         for item in filled {
-            let id = item
-                .get("id")
-                .map(json_value_to_string)
-                .unwrap_or_else(new_uuid);
-            store.seed_item(&format!("{}/{}", concrete, id), item);
+            let id = item.get("id").map_or_else(new_uuid, json_value_to_string);
+            store.seed_item(&format!("{concrete}/{id}"), item);
         }
         store.init_collection(concrete);
     }
@@ -291,10 +286,9 @@ fn post_item(
 
     let id = new_item
         .get("id")
-        .map(json_value_to_string)
-        .unwrap_or_else(new_uuid);
+        .map_or_else(new_uuid, json_value_to_string);
 
-    let item_path = format!("{}/{}", collection, id);
+    let item_path = format!("{collection}/{id}");
 
     let mut store = state.store.write().unwrap();
     store.put_item(&item_path, new_item.clone());
@@ -1021,7 +1015,7 @@ mod tests {
         let get_resp = send(
             app,
             Request::builder()
-                .uri(format!("/items/{}", new_id))
+                .uri(format!("/items/{new_id}"))
                 .body(Body::empty())
                 .unwrap(),
         )

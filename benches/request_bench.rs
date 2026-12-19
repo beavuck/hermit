@@ -28,7 +28,7 @@ fn bench_request_get_collection(c: &mut Criterion) {
                     .unwrap();
                 response.into_body().collect().await.unwrap()
             })
-        })
+        });
     });
 }
 
@@ -47,7 +47,7 @@ fn bench_request_get_item(c: &mut Criterion) {
                     .unwrap();
                 response.into_body().collect().await.unwrap()
             })
-        })
+        });
     });
 }
 
@@ -68,7 +68,7 @@ fn bench_request_post_with_echo(c: &mut Criterion) {
                     .unwrap();
                 response.into_body().collect().await.unwrap()
             })
-        })
+        });
     });
 }
 

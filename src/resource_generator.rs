@@ -154,7 +154,7 @@ fn override_value(flat: &YamlValue) -> Option<JsonValue> {
     }
     if flat
         .get("nullable")
-        .and_then(|v| v.as_bool())
+        .and_then(yaml_serde::Value::as_bool)
         .unwrap_or(false)
         && rand::rng().random_range(0..100) < PERCENT_CHANCE_FOR_NULLABLE_TO_BE_NULL
     {
@@ -185,7 +185,7 @@ fn schedule_object_children(flat: YamlValue, forced: Option<String>, frame_stack
             if let Some(key) = k.as_str() {
                 let is_write_only = v
                     .get("writeOnly")
-                    .and_then(|b| b.as_bool())
+                    .and_then(yaml_serde::Value::as_bool)
                     .unwrap_or(false);
                 if !is_write_only {
                     pending_keys.push_back(key.to_string());
@@ -360,7 +360,7 @@ mod tests {
     fn generate_string_without_example_returns_a_non_empty_string() {
         let root = yaml("{}");
         let result = generate(&yaml("type: string"), &root, None);
-        assert!(result.as_str().map(|s| !s.is_empty()).unwrap_or(false));
+        assert!(result.as_str().is_some_and(|s| !s.is_empty()));
     }
 
     #[test]
@@ -375,14 +375,14 @@ mod tests {
     fn generate_integer_without_example_returns_a_positive_integer() {
         let root = yaml("{}");
         let result = generate(&yaml("type: integer"), &root, None);
-        assert!(result.as_i64().map(|n| n > 0).unwrap_or(false));
+        assert!(result.as_i64().is_some_and(|n| n > 0));
     }
 
     #[test]
     fn generate_number_without_example_returns_a_positive_number() {
         let root = yaml("{}");
         let result = generate(&yaml("type: number"), &root, None);
-        assert!(result.as_f64().map(|n| n > 0.0).unwrap_or(false));
+        assert!(result.as_f64().is_some_and(|n| n > 0.0));
     }
 
     #[test]
@@ -535,7 +535,7 @@ mod tests {
     fn generate_password_format_returns_non_empty_string() {
         let root = yaml("{}");
         let result = generate(&yaml("type: string\nformat: password"), &root, None);
-        assert!(result.as_str().map(|s| !s.is_empty()).unwrap_or(false));
+        assert!(result.as_str().is_some_and(|s| !s.is_empty()));
     }
 
     // --- $ref and allOf ---
@@ -698,7 +698,7 @@ mod tests {
         let schema = yaml("type: string\nnullable: true");
         let results: Vec<_> = (0..50).map(|_| generate(&schema, &root, None)).collect();
         assert!(
-            results.iter().any(|v| v.is_null()),
+            results.iter().any(serde_json::Value::is_null),
             "expected at least one null in 50 runs for a nullable field"
         );
     }
@@ -709,7 +709,7 @@ mod tests {
         let schema = yaml("type: string\nnullable: true");
         let results: Vec<_> = (0..50).map(|_| generate(&schema, &root, None)).collect();
         assert!(
-            results.iter().any(|v| v.is_string()),
+            results.iter().any(serde_json::Value::is_string),
             "expected at least one string in 50 runs for a nullable string field"
         );
     }
@@ -731,7 +731,7 @@ mod tests {
         let schema = yaml("type: integer\nnullable: true");
         let results: Vec<_> = (0..50).map(|_| generate(&schema, &root, None)).collect();
         assert!(
-            results.iter().any(|v| v.is_null()),
+            results.iter().any(serde_json::Value::is_null),
             "expected at least one null in 50 runs for a nullable integer field"
         );
     }
@@ -837,7 +837,7 @@ mod tests {
         let root = yaml("{}");
         let schema = yaml("type: object\nadditionalProperties:\n  type: string");
         let result = generate(&schema, &root, None);
-        assert!(result.as_object().map(|m| !m.is_empty()).unwrap_or(false));
+        assert!(result.as_object().is_some_and(|m| !m.is_empty()));
     }
 
     #[test]

@@ -60,7 +60,7 @@ impl CrudStore {
         let ids = self.collections.get(path)?;
         Some(
             ids.iter()
-                .filter_map(|id| self.items.get(&format!("{}/{}", path, id)))
+                .filter_map(|id| self.items.get(&format!("{path}/{id}")))
                 .collect(),
         )
     }
@@ -75,9 +75,7 @@ impl CrudStore {
 }
 
 pub fn json_value_to_string(v: &Value) -> String {
-    v.as_str()
-        .map(String::from)
-        .unwrap_or_else(|| v.to_string())
+    v.as_str().map_or_else(|| v.to_string(), String::from)
 }
 
 pub(crate) fn new_id_like(existing: &Value) -> Option<Value> {
@@ -121,11 +119,8 @@ fn last_segment(path: &str) -> &str {
 pub fn seed_collection(store: &mut CrudStore, collection_path: &str, mock_body: &Option<Value>) {
     let items = extract_items_from_mock(mock_body);
     for item in items {
-        let id = item
-            .get("id")
-            .map(json_value_to_string)
-            .unwrap_or_else(new_uuid);
-        let item_path = format!("{}/{}", collection_path, id);
+        let id = item.get("id").map_or_else(new_uuid, json_value_to_string);
+        let item_path = format!("{collection_path}/{id}");
         store.seed_item(&item_path, item);
     }
     store.init_collection(collection_path);

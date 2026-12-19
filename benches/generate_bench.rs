@@ -13,7 +13,7 @@ fn bench_generate_plain_object(c: &mut Criterion) {
                 std::hint::black_box(&root),
                 None,
             )
-        })
+        });
     });
 }
 
@@ -27,7 +27,7 @@ fn bench_generate_deep_all_of(c: &mut Criterion) {
                 std::hint::black_box(&root),
                 None,
             )
-        })
+        });
     });
 }
 
@@ -41,7 +41,7 @@ fn bench_generate_discriminator_forced(c: &mut Criterion) {
                 std::hint::black_box(&root),
                 Some("bug"),
             )
-        })
+        });
     });
 }
 
@@ -55,7 +55,7 @@ fn bench_generate_paginated_array(c: &mut Criterion) {
                 std::hint::black_box(&root),
                 None,
             )
-        })
+        });
     });
 }
 
