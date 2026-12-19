@@ -1,4 +1,5 @@
 use std::collections::HashMap;
+use std::hash::BuildHasher;
 
 use serde_json::{Value, json};
 
@@ -73,7 +74,7 @@ impl PageWindow {
 pub fn paged_response(
     mock_body: &Option<Value>,
     items: Vec<&Value>,
-    query: &HashMap<String, String>,
+    query: &HashMap<String, String, impl BuildHasher>,
     paging: &PagingSpec,
 ) -> Value {
     let total = items.len();
@@ -91,7 +92,7 @@ fn page_items<'a>(items: Vec<&'a Value>, window: &PageWindow) -> Vec<&'a Value> 
 }
 
 fn requested_window(
-    query: &HashMap<String, String>,
+    query: &HashMap<String, String, impl BuildHasher>,
     paging: &PagingSpec,
     total: usize,
 ) -> PageWindow {
@@ -111,7 +112,10 @@ fn requested_window(
     }
 }
 
-fn query_number(query: &HashMap<String, String>, name: Option<&str>) -> Option<usize> {
+fn query_number(
+    query: &HashMap<String, String, impl BuildHasher>,
+    name: Option<&str>,
+) -> Option<usize> {
     query.get(name?)?.parse().ok()
 }
 
