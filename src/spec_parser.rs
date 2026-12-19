@@ -375,9 +375,7 @@ fn collect_read_only_fields(schema: &Value, root: &Value) -> HashSet<String> {
     if let Some(props) = flat.get("properties").and_then(|v| v.as_mapping()) {
         for (k, v) in props {
             if let Some(key) = k.as_str()
-                && v.get("readOnly")
-                    .and_then(yaml_serde::Value::as_bool)
-                    .unwrap_or(false)
+                && v.get("readOnly").and_then(Value::as_bool).unwrap_or(false)
             {
                 fields.insert(key.to_string());
             }
@@ -450,9 +448,7 @@ fn page_param(param: &Value, names: &[String]) -> Option<PageParam> {
     let name = named_among(param, names)?;
     let schema = param.get("schema");
     let hints_one_based = ["minimum", "default"].iter().any(|hint| {
-        schema
-            .and_then(|s| s.get(*hint))
-            .and_then(yaml_serde::Value::as_u64)
+        schema.and_then(|s| s.get(*hint)).and_then(Value::as_u64)
             == Some(ONE_BASED_FIRST_PAGE as u64)
     });
     Some(PageParam {
@@ -470,7 +466,7 @@ fn size_param(param: &Value, names: &[String]) -> Option<SizeParam> {
     let default_size = param
         .get("schema")
         .and_then(|s| s.get("default"))
-        .and_then(yaml_serde::Value::as_u64)
+        .and_then(Value::as_u64)
         .and_then(|n| usize::try_from(n).ok());
     Some(SizeParam { name, default_size })
 }

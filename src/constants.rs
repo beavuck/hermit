@@ -3,12 +3,7 @@ pub const BIND_ADDR: &str = "0.0.0.0";
 pub const DEFAULT_MIN_ITEMS: usize = 1;
 pub const DEFAULT_MAX_ITEMS: usize = 20;
 pub const DEFAULT_USE_EXAMPLES: bool = false;
-pub const DEFAULT_PAGE_PARAMS: &[&str] = &[
-    "page",
-    "pageNumber",
-    "pageIndex",
-    "pageOffset"
-];
+pub const DEFAULT_PAGE_PARAMS: &[&str] = &["page", "pageNumber", "pageIndex", "pageOffset"];
 pub const DEFAULT_PAGE_SIZE_PARAMS: &[&str] = &[
     "size",
     "pageSize",
