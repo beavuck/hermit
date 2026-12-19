@@ -265,6 +265,7 @@ fn yaml_to_json(v: &YamlValue) -> JsonValue {
 #[cfg(test)]
 mod tests {
     use serde_json::json;
+    use std::fmt::Write;
 
     use super::{UseExamplesGuard, generate, set_use_examples};
 
@@ -413,7 +414,7 @@ mod tests {
         let root = yaml("{}");
         let schema = yaml("type: integer\nenum: [1, 2, 3]");
         let result = generate(&schema, &root, None);
-        assert!([1, 2, 3].contains(&(result.as_i64().unwrap() as i32)));
+        assert!([1, 2, 3].contains(&result.as_i64().unwrap()));
     }
 
     #[test]
@@ -952,10 +953,12 @@ mod tests {
         let depth = 200;
         let mut root_yaml = String::from("S0:\n  type: string\n");
         for i in 1..=depth {
-            root_yaml.push_str(&format!(
-                "S{i}:\n  type: object\n  properties:\n    child:\n      $ref: '#/S{}'\n",
+            writeln!(
+                root_yaml,
+                "S{i}:\n  type: object\n  properties:\n    child:\n      $ref: '#/S{}'",
                 i - 1
-            ));
+            )
+            .expect("writing to a String should succeed");
         }
         let root = yaml(&root_yaml);
         let schema = yaml(&format!("$ref: '#/S{depth}'"));

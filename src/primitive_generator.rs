@@ -18,11 +18,11 @@ pub(crate) fn primitive_fallback(schema: &YamlValue, schema_type: &str) -> JsonV
                 let min_len = schema
                     .get("minLength")
                     .and_then(yaml_serde::Value::as_u64)
-                    .unwrap_or(0) as usize;
+                    .map_or(0, saturating_usize);
                 let max_len = schema
                     .get("maxLength")
                     .and_then(yaml_serde::Value::as_u64)
-                    .map_or(usize::MAX, |v| v as usize);
+                    .map_or(usize::MAX, saturating_usize);
                 let word_count = rng.random_range(2..=5usize);
                 let mut s = (0..word_count)
                     .map(|_| random_word(&mut rng))
@@ -59,6 +59,10 @@ pub(crate) fn primitive_fallback(schema: &YamlValue, schema_type: &str) -> JsonV
 
 pub(crate) fn random_word(rng: &mut impl RngExt) -> &'static str {
     RANDOM_WORDS[rng.random_range(0..RANDOM_WORDS.len())]
+}
+
+fn saturating_usize(value: u64) -> usize {
+    usize::try_from(value).unwrap_or(usize::MAX)
 }
 
 fn string_for_format(fmt: &str, rng: &mut impl RngExt) -> String {

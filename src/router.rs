@@ -67,7 +67,7 @@ pub fn build(configs: Vec<RouteConfig>) -> Router {
 pub fn build_with_bounds(configs: Vec<RouteConfig>, min_items: usize, max_items: usize) -> Router {
     let mut by_path: HashMap<String, MethodRouter<Arc<AppState>>> = HashMap::new();
     for cfg in &configs {
-        let mr = method_router_for(&cfg.method);
+        let mr = method_router_for(cfg.method);
         let path = cfg.axum_path.clone();
         by_path
             .entry(path)
@@ -101,7 +101,7 @@ pub fn build_with_bounds(configs: Vec<RouteConfig>, min_items: usize, max_items:
     router.with_state(state)
 }
 
-fn method_router_for(method: &HttpMethod) -> MethodRouter<Arc<AppState>> {
+fn method_router_for(method: HttpMethod) -> MethodRouter<Arc<AppState>> {
     match method {
         HttpMethod::Get => axum::routing::get(handle_readonly),
         HttpMethod::Delete => axum::routing::delete(handle_readonly),
@@ -149,9 +149,8 @@ async fn handle_readonly(
     Query(query): Query<HashMap<String, String>>,
 ) -> Response {
     let key = route_key(method.as_str(), matched.as_str());
-    let cfg = match state.routes.get(&key) {
-        Some(c) => c,
-        None => return StatusCode::NOT_FOUND.into_response(),
+    let Some(cfg) = state.routes.get(&key) else {
+        return StatusCode::NOT_FOUND.into_response();
     };
 
     let concrete = uri.path();
@@ -178,9 +177,8 @@ async fn handle_with_body(
     body: Option<Json<serde_json::Value>>,
 ) -> Response {
     let key = route_key(method.as_str(), matched.as_str());
-    let cfg = match state.routes.get(&key) {
-        Some(c) => c,
-        None => return StatusCode::NOT_FOUND.into_response(),
+    let Some(cfg) = state.routes.get(&key) else {
+        return StatusCode::NOT_FOUND.into_response();
     };
 
     let request_fields = body.map(|Json(b)| b);
@@ -346,7 +344,7 @@ fn merge_excluding(
 
 #[cfg(test)]
 fn merge(base: Option<serde_json::Value>, overlay: Option<serde_json::Value>) -> serde_json::Value {
-    merge_excluding(base, overlay, &Default::default())
+    merge_excluding(base, overlay, &std::collections::HashSet::default())
 }
 
 fn json_response(status_code: u16, body: Option<serde_json::Value>) -> Response {

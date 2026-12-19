@@ -76,7 +76,7 @@ mod tests {
     }
 
     #[test]
-    #[should_panic]
+    #[should_panic(expected = "specs directory should contain files")]
     fn load_dir_panics_when_directory_is_empty() {
         let dir = std::env::temp_dir().join("hermit_test_empty_dir_for_load_dir");
         std::fs::create_dir_all(&dir).unwrap();
@@ -88,7 +88,7 @@ mod tests {
     }
 
     #[test]
-    #[should_panic]
+    #[should_panic(expected = "spec loader thread should not panic")]
     fn load_dir_panics_when_a_file_is_not_a_valid_openapi_spec() {
         let dir = std::env::temp_dir().join("hermit_test_invalid_spec_dir_for_load_dir");
         std::fs::create_dir_all(&dir).unwrap();

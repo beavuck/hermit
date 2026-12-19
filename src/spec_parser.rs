@@ -242,7 +242,7 @@ impl Default for RouteConfig {
             discriminator_field: None,
             variants: None,
             item_generator: None,
-            read_only_fields: Default::default(),
+            read_only_fields: HashSet::default(),
             paging: PagingSpec::default(),
         }
     }
@@ -272,7 +272,7 @@ pub fn extract_routes_with_paging_names(
             if let Some(operation) = path_item.get(method.as_str())
                 && let Some(mut route) = route_for_operation(method, operation, spec, &spec_arc)
             {
-                route.axum_path = axum_path.clone();
+                route.axum_path.clone_from(&axum_path);
                 route.paging = paging_spec(path_item, operation, spec, paging_names);
                 routes.push(route);
             }
