@@ -43,22 +43,3 @@ impl HttpMethod {
         matches!(self, Self::Post | Self::Put | Self::Patch)
     }
 }
-
-#[cfg_attr(test, mutants::skip)] // not tested
-impl TryFrom<&str> for HttpMethod {
-    type Error = ();
-
-    fn try_from(s: &str) -> Result<Self, Self::Error> {
-        match s {
-            "get" => Ok(Self::Get),
-            "post" => Ok(Self::Post),
-            "put" => Ok(Self::Put),
-            "patch" => Ok(Self::Patch),
-            "delete" => Ok(Self::Delete),
-            "options" => Ok(Self::Options),
-            "head" => Ok(Self::Head),
-            "trace" => Ok(Self::Trace),
-            _ => Err(()),
-        }
-    }
-}

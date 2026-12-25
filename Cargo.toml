@@ -1,6 +1,6 @@
 [package]
 name = "beavuck-hermit"
-version = "1.5.2"
+version = "1.5.3"
 edition = "2024"
 license = "Unlicense"
 repository = "https://gitlab.com/beavuck-services/hermit"
